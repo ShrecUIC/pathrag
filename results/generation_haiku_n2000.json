@@ -1,0 +1,105 @@
+{
+  "max_tokens": 1024,
+  "model": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "split": "test",
+  "mode": "patch",
+  "k": 5,
+  "index": "flat",
+  "limit": 2000,
+  "seed": 0,
+  "results": {
+    "image_only": {
+      "all": {
+        "n_closed": 998,
+        "n_open": 1001,
+        "closed_acc": 0.750501002004008,
+        "open_exact": 0.00999000999000999,
+        "open_contains": 0.08791208791208792,
+        "open_f1": 0.07965996393411828,
+        "tokens_in": 689456,
+        "tokens_out": 361943
+      },
+      "no_near_dups": {
+        "n_closed": 737,
+        "n_open": 720,
+        "closed_acc": 0.7313432835820896,
+        "open_exact": 0.009722222222222222,
+        "open_contains": 0.09027777777777778,
+        "open_f1": 0.08489581275491884,
+        "tokens_in": 500214,
+        "tokens_out": 264581
+      },
+      "missing": 1
+    },
+    "rag": {
+      "all": {
+        "n_closed": 999,
+        "n_open": 1001,
+        "closed_acc": 0.7957957957957958,
+        "open_exact": 0.18281718281718282,
+        "open_contains": 0.3906093906093906,
+        "open_f1": 0.3442358809098946,
+        "tokens_in": 2300001,
+        "tokens_out": 337746
+      },
+      "no_near_dups": {
+        "n_closed": 738,
+        "n_open": 720,
+        "closed_acc": 0.7737127371273713,
+        "open_exact": 0.16944444444444445,
+        "open_contains": 0.35694444444444445,
+        "open_f1": 0.318784844678153,
+        "tokens_in": 1663813,
+        "tokens_out": 255879
+      },
+      "missing": 0
+    },
+    "refs_only": {
+      "all": {
+        "n_closed": 999,
+        "n_open": 1001,
+        "closed_acc": 0.7607607607607607,
+        "open_exact": 0.21678321678321677,
+        "open_contains": 0.34565434565434566,
+        "open_f1": 0.33009026390854884,
+        "tokens_in": 1814271,
+        "tokens_out": 274509
+      },
+      "no_near_dups": {
+        "n_closed": 738,
+        "n_open": 719,
+        "closed_acc": 0.7303523035230353,
+        "open_exact": 0.19888734353268428,
+        "open_contains": 0.30737134909596664,
+        "open_f1": 0.29929984674646287,
+        "tokens_in": 1311300,
+        "tokens_out": 205845
+      },
+      "missing": 0
+    },
+    "rag_random": {
+      "all": {
+        "n_closed": 999,
+        "n_open": 1001,
+        "closed_acc": 0.7337337337337337,
+        "open_exact": 0.03796203796203796,
+        "open_contains": 0.12487512487512488,
+        "open_f1": 0.12530171272164572,
+        "tokens_in": 2262353,
+        "tokens_out": 380785
+      },
+      "no_near_dups": {
+        "n_closed": 738,
+        "n_open": 720,
+        "closed_acc": 0.7235772357723578,
+        "open_exact": 0.03611111111111111,
+        "open_contains": 0.13333333333333333,
+        "open_f1": 0.1328047643774768,
+        "tokens_in": 1646625,
+        "tokens_out": 275912
+      },
+      "missing": 0
+    }
+  }
+}

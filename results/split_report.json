@@ -1,0 +1,26 @@
+{
+  "counts": {
+    "train": {
+      "qa": 19654,
+      "images": 2599,
+      "closed": 9751
+    },
+    "validation": {
+      "qa": 6259,
+      "images": 832,
+      "closed": 3125
+    },
+    "test": {
+      "qa": 6719,
+      "images": 858,
+      "closed": 3362
+    }
+  },
+  "shared_images": {
+    "a7a1f83e9529e2fa": [
+      "train",
+      "validation"
+    ]
+  },
+  "dropped_cross_split_qa": 6
+}
