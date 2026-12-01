@@ -50,7 +50,8 @@ def an_eval_image(lib):
 def test_retrieval_only_without_a_client(lib, mode):
     live = LiveDescriber(lib, embed.HashEncoder(), mode=mode, grid=2)
     r = live.ask(an_eval_image(lib))
-    assert r.question == DESCRIBE and r.answer is None and r.decision == "retrieval only"
+    assert r.question == DESCRIBE and r.answer is None
+    assert r.decision == ("out of domain" if r.out_of_domain else "retrieval only")
     assert 0 < len(r.cases) <= 5
     assert all(live.kb.split[c.image_id] == "train" and c.path.exists() for c in r.cases)
     assert r.cases[0].facts
@@ -85,3 +86,23 @@ def test_calibrated_threshold_is_a_similarity(lib):
     assert -1.0 <= live.ood_threshold <= 1.0
     sims = np.array([c.similarity for c in live.ask(an_eval_image(lib)).cases])
     assert np.all(sims <= 1.0001)
+
+
+def test_ood_uses_the_same_measure_as_calibration(lib):
+    live = LiveDescriber(lib, embed.HashEncoder(), grid=2)
+    r = live.ask(an_eval_image(lib))
+    # the closest library image is at least as close as any patch-voted case
+    assert r.top_similarity >= max(c.similarity for c in r.cases) - 1e-6
+    assert r.ood_threshold == live.ood_threshold
+
+
+def test_calibration_skips_near_duplicates(lib, tmp_path):
+    import json, shutil
+    d = tmp_path / "lib"
+    shutil.copytree(lib, d)
+    base = LiveDescriber(d, embed.HashEncoder(), grid=2, ood_percentile=50).ood_threshold
+    from pathrag import vecio
+    _, ids = vecio.load(d / "emb" / "images")
+    evals = [r[0] for r in ids if r[1] != "train"]
+    (d / "emb" / "near_dups.json").write_text(json.dumps({"images": {i: 1.0 for i in evals[:len(evals) // 2]}}))
+    assert LiveDescriber(d, embed.HashEncoder(), grid=2, ood_percentile=50).ood_threshold != base

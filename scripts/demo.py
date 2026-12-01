@@ -202,7 +202,45 @@ def render(r) -> str:
     return "\n\n".join(lines)
 
 
-def build(backend: DemoBackend):
+def render_live(r) -> str:
+    """Format a LiveResult into markdown for the upload tab."""
+    lines = []
+    if r.out_of_domain:
+        lines.append('<span class="status-wrong">Out of domain.</span> '
+                      "The library has nothing similar to this image.")
+    lines.append(f"### {r.question}")
+    if r.answer is None:
+        lines.append("**Retrieval only** (no model configured). "
+                      "Retrieved cases are shown below.")
+    else:
+        lines.append(f"**Answer:** {r.answer}")
+        lines += ["", "#### Trust assessment"]
+        if r.closed:
+            lines.append(
+                "Yes/no question. No reliable trust signal available; "
+                "the system always answers these.")
+        else:
+            backed = sum(1 for c in r.cases if c.backs_answer)
+            lines.append(
+                f"**Support:** {backed} of {len(r.cases)} "
+                f"retrieved cases mention this answer.")
+        if r.decision == "answer":
+            verdict = ('<span class="status-answer">Answer.</span> '
+                       "At least one reference case supports this answer.")
+        elif r.decision == "abstain":
+            verdict = ('<span class="status-abstain">Abstain.</span> '
+                       "No reference case supports this answer.")
+        else:
+            verdict = f"**Decision:** {r.decision}"
+        lines += ["", verdict]
+    lines.append(
+        f"Closest library image: similarity {r.top_similarity:.3f} "
+        f"(out-of-domain below {r.ood_threshold:.3f})")
+    return "\n\n".join(lines)
+
+
+def build(backend: DemoBackend, live_mode: bool = False,
+          ood_percentile: float = 5.0):
     import gradio as gr
 
     images = backend.images()
@@ -212,6 +250,32 @@ def build(backend: DemoBackend):
          f"{len(backend.questions(iid))} questions", iid)
         for k, iid in enumerate(sorted_images)]
     run = backend.run
+    data_dir = backend.data_dir
+
+    # -- Lazy encoder and live describer (only loaded on first upload) --
+    _encoder = [None]
+
+    def get_encoder():
+        if _encoder[0] is None:
+            from pathrag.embed import PLIPEncoder
+            _encoder[0] = PLIPEncoder()
+        return _encoder[0]
+
+    _live = [None]
+
+    def get_live():
+        if _live[0] is None:
+            from pathrag.live import LiveDescriber
+            client = None
+            if live_mode:
+                from pathrag import generate
+                client = generate.make_client("anthropic", backend.model)
+            _live[0] = LiveDescriber(
+                data_dir, get_encoder(), client=client,
+                mode=run["mode"], k=run["k"], index=run["index"],
+                grid=int(run.get("grid", 4)),
+                ood_percentile=ood_percentile)
+        return _live[0]
 
     theme = gr.themes.Base(
         primary_hue="blue",
@@ -235,44 +299,76 @@ def build(backend: DemoBackend):
             f"</span>",
             elem_classes=["header-section"])
 
-        # -- Main two-column layout ----------------------------------
-        with gr.Row(equal_height=False):
-            with gr.Column(scale=1, min_width=360):
-                image_dd = gr.Dropdown(
-                    choices=choices, label="Pathology image",
-                    value=images[0] if images else None)
-                question_dd = gr.Dropdown(
-                    choices=(backend.questions(images[0])
-                             if images else []),
-                    label="Question")
-                with gr.Row():
-                    ask_btn = gr.Button(
-                        "Ask", variant="primary",
-                        elem_classes=["primary-btn"])
-                    rand_btn = gr.Button(
-                        "Random example", variant="secondary",
-                        elem_classes=["secondary-btn"])
-                query_img = gr.Image(
-                    label="Query image", type="filepath",
-                    height=320,
-                    value=(str(backend.image_path(images[0]))
-                           if images else None))
+        with gr.Tabs():
+            # ============ Tab 1: Cached results =======================
+            with gr.Tab("Cached results"):
+                with gr.Row(equal_height=False):
+                    with gr.Column(scale=1, min_width=360):
+                        image_dd = gr.Dropdown(
+                            choices=choices, label="Pathology image",
+                            value=images[0] if images else None)
+                        question_dd = gr.Dropdown(
+                            choices=(backend.questions(images[0])
+                                     if images else []),
+                            label="Question")
+                        with gr.Row():
+                            ask_btn = gr.Button(
+                                "Ask", variant="primary",
+                                elem_classes=["primary-btn"])
+                            rand_btn = gr.Button(
+                                "Random example", variant="secondary",
+                                elem_classes=["secondary-btn"])
+                        query_img = gr.Image(
+                            label="Query image", type="filepath",
+                            height=320,
+                            value=(str(backend.image_path(images[0]))
+                                   if images else None))
 
-            with gr.Column(scale=1, min_width=360):
-                answer_md = gr.Markdown(
-                    "Select an image and a question, "
-                    "then press **Ask**.",
-                    elem_classes=["result-card"])
-                stats_md = gr.Markdown(elem_classes=["stats-bar"])
+                    with gr.Column(scale=1, min_width=360):
+                        answer_md = gr.Markdown(
+                            "Select an image and a question, "
+                            "then press **Ask**.",
+                            elem_classes=["result-card"])
+                        stats_md = gr.Markdown(
+                            elem_classes=["stats-bar"])
 
-        # -- Retrieved cases gallery ---------------------------------
-        gallery = gr.Gallery(
-            label="Retrieved reference cases",
-            columns=5, height=300,
-            elem_classes=["gallery-wrap"])
-        facts_md = gr.Markdown(elem_classes=["facts-section"])
+                gallery = gr.Gallery(
+                    label="Retrieved reference cases",
+                    columns=5, height=300,
+                    elem_classes=["gallery-wrap"])
+                facts_md = gr.Markdown(
+                    elem_classes=["facts-section"])
 
-        # -- Callbacks -----------------------------------------------
+            # ============ Tab 2: Upload your own image ================
+            with gr.Tab("Upload your own image"):
+                with gr.Row(equal_height=False):
+                    with gr.Column(scale=1, min_width=360):
+                        upload_img = gr.Image(
+                            type="pil",
+                            sources=["upload", "clipboard"],
+                            label="Pathology image")
+                        upload_q = gr.Textbox(
+                            placeholder="Leave empty to describe "
+                                        "the image",
+                            label="Question")
+                        describe_btn = gr.Button(
+                            "Describe", variant="primary",
+                            elem_classes=["primary-btn"])
+                    with gr.Column(scale=1, min_width=360):
+                        upload_answer_md = gr.Markdown(
+                            "Upload an image, then press **Describe**.",
+                            elem_classes=["result-card"])
+                        upload_stats_md = gr.Markdown(
+                            elem_classes=["stats-bar"])
+
+                upload_gallery = gr.Gallery(
+                    label="Retrieved reference cases",
+                    columns=5, height=300,
+                    elem_classes=["gallery-wrap"])
+                upload_facts_md = gr.Markdown(
+                    elem_classes=["facts-section"])
+
+        # -- Callbacks: cached tab -----------------------------------
         def on_image(iid):
             qs = backend.questions(iid)
             return (gr.update(choices=qs,
@@ -317,6 +413,41 @@ def build(backend: DemoBackend):
         rand_btn.click(
             on_random, None,
             [image_dd, question_dd, query_img, *outs])
+
+        # -- Callbacks: upload tab -----------------------------------
+        def on_describe(img, question):
+            if img is None:
+                return ("Upload an image first.", "", [], "")
+            try:
+                live = get_live()
+                r = live.ask(img, question or None)
+            except Exception as e:
+                return (f"**Error:** {e}", "", [], "")
+            items = [
+                (str(c.path),
+                 f"#{k + 1}  sim {c.similarity:.2f}"
+                 + ("  | supports answer" if c.backs_answer else ""))
+                for k, c in enumerate(r.cases)]
+            facts = ["#### Retrieved case descriptions"]
+            for k, c in enumerate(r.cases):
+                shown = (" ".join(c.facts[:6])
+                         + (" ..." if len(c.facts) > 6 else ""))
+                tag = (" (supports the answer)"
+                       if c.backs_answer else "")
+                facts.append(f"**Case {k + 1}**{tag}: {shown}")
+            stats = f"Embed: {r.embed_ms:.0f} ms | " \
+                    f"Retrieval: {r.retrieval_ms:.0f} ms"
+            if r.generate_ms > 0:
+                stats += f" | Generation: {r.generate_ms:.0f} ms"
+            return (render_live(r), stats, items,
+                    "\n\n".join(facts))
+
+        upload_outs = [upload_answer_md, upload_stats_md,
+                       upload_gallery, upload_facts_md]
+        describe_btn.click(
+            on_describe, [upload_img, upload_q], upload_outs)
+
+    app.get_live = get_live
     return app
 
 
@@ -326,6 +457,11 @@ def main() -> None:
     ap.add_argument("--gen-dir", type=Path, default=Path("runs/gen"))
     ap.add_argument("--model", default=None,
                     help="model folder under --gen-dir (default: newest)")
+    ap.add_argument("--live", action="store_true",
+                    help="enable answer generation on uploads "
+                         "(needs ANTHROPIC_API_KEY)")
+    ap.add_argument("--ood-percentile", type=float, default=5.0,
+                    help="OOD calibration percentile (default: 5)")
     ap.add_argument("--port", type=int, default=7860)
     args = ap.parse_args()
 
@@ -334,9 +470,16 @@ def main() -> None:
     backend = DemoBackend(args.data, model_dir)
     print(f"{len(backend.images())} test images with cached answers "
           f"from {model_dir}")
+    if args.live:
+        print("live mode: uploads will generate answers via API")
     images_dir = str((args.data / "images").resolve())
-    build(backend).launch(
-        server_port=args.port, allowed_paths=[images_dir])
+    app = build(backend, live_mode=args.live,
+                ood_percentile=args.ood_percentile)
+    if args.live:
+        live = app.get_live()
+        print(f"OOD threshold: {live.ood_threshold:.4f} "
+              f"(percentile {args.ood_percentile})")
+    app.launch(server_port=args.port, allowed_paths=[images_dir])
 
 
 if __name__ == "__main__":

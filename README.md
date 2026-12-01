@@ -90,6 +90,19 @@ Recall@10 after 20 rounds of delete/insert churn (live set shrinks from 1559 to 
 
 Backstitch with repair (inline or background) holds >0.99 recall throughout. HNSW degrades to 0.76 from tombstone poisoning. lazy_only collapses once dead vectors exceed 76% of the graph.
 
+## Demo
+
+```bash
+pip install gradio
+python scripts/demo.py                    # cached results only, no API calls
+python scripts/demo.py --live             # also enables answer generation on uploads
+```
+
+The demo has two tabs:
+
+- **Cached results** replays answers from the step 5 cache. Retrieval runs live; answers are free.
+- **Upload your own image** embeds an uploaded pathology image, retrieves similar cases, and shows their descriptions. Without `--live` this is retrieval only. With `--live` the system generates an answer via the Anthropic API and shows the trust assessment (needs `ANTHROPIC_API_KEY`).
+
 ## Design decisions
 
 - **Image ids are pixel hashes.** PathVQA has no image ids, so QA rows are grouped by a hash of the pixels. An image in more than one split stays in train and its eval QA rows are dropped, so no eval image ever sits in the knowledge base.

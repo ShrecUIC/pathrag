@@ -42,7 +42,8 @@ class LiveResult:
     answer: str | None  # None when no model client is configured
     closed: bool
     support: float
-    top_similarity: float
+    top_similarity: float  # cosine to the single closest library image (whole-image search)
+    ood_threshold: float
     out_of_domain: bool
     decision: str  # answer | abstain | answer (no trust signal) | retrieval only | out of domain
     embed_ms: float
@@ -66,7 +67,13 @@ class LiveDescriber:
     def _calibrate(self, pct: float, n: int) -> float:
         """Similarity of real eval images to their nearest train image; an
         upload below the pct-th percentile of that is out of domain."""
-        evals = [i for i, s in self.kb.split.items() if s != "train"]
+        import json
+
+        dups_file = self.data_dir / "emb" / "near_dups.json"
+        dups = set(json.loads(dups_file.read_text())["images"]) if dups_file.exists() else set()
+        # Near-copies of library images would set the bar far higher than any
+        # genuinely new image can reach, so they are left out of calibration.
+        evals = [i for i, s in self.kb.split.items() if s != "train" and i not in dups]
         if not evals:
             return -1.0
         rng = np.random.default_rng(0)
@@ -79,6 +86,11 @@ class LiveDescriber:
 
     def image_path(self, image_id: str) -> Path:
         return self.data_dir / "images" / f"{image_id}.png"
+
+    def nearest_similarity(self, img_vec: np.ndarray) -> float:
+        """Cosine to the closest library image by whole-image search."""
+        hit = self.kb.indexes["image"].search(img_vec[None, :], 1)[0, 0]
+        return float(self.kb.image_vec[self.kb.owner["image"][hit]] @ img_vec) if hit >= 0 else -1.0
 
     def _retrieve(self, img_vec: np.ndarray, patch_vecs: np.ndarray) -> list[str]:
         if self.mode == "image" or not len(patch_vecs):
@@ -107,10 +119,11 @@ class LiveDescriber:
         retrieval_ms = (time.perf_counter() - t) * 1e3
         cases = [Case(i, self.image_path(i), float(self.kb.image_vec[i] @ img_vec), self.descs[i].facts)
                  for i in ids]
-        top = max((c.similarity for c in cases), default=-1.0)
+        top = self.nearest_similarity(img_vec)  # measured exactly as the threshold was calibrated
         ood = top < self.ood_threshold
         closed = generate.is_yes_no(question)
-        res = LiveResult(question, cases, None, closed, 0.0, top, ood, "retrieval only", embed_ms, retrieval_ms)
+        res = LiveResult(question, cases, None, closed, 0.0, top, self.ood_threshold, ood,
+                         "out of domain" if ood else "retrieval only", embed_ms, retrieval_ms)
         if self.client is None:
             return res
 
