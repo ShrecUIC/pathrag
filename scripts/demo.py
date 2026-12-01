@@ -206,9 +206,11 @@ def build(backend: DemoBackend):
     import gradio as gr
 
     images = backend.images()
+    sorted_images = sorted(images)
     choices = [
-        (f"{i[:8]}  ({len(backend.questions(i))} questions)", i)
-        for i in images]
+        (f"Image {k + 1} \u00b7 {iid[:8]} \u00b7 "
+         f"{len(backend.questions(iid))} questions", iid)
+        for k, iid in enumerate(sorted_images)]
     run = backend.run
 
     theme = gr.themes.Base(
@@ -237,7 +239,7 @@ def build(backend: DemoBackend):
         with gr.Row(equal_height=False):
             with gr.Column(scale=1, min_width=360):
                 image_dd = gr.Dropdown(
-                    choices=choices, label="Test image",
+                    choices=choices, label="Pathology image",
                     value=images[0] if images else None)
                 question_dd = gr.Dropdown(
                     choices=(backend.questions(images[0])
