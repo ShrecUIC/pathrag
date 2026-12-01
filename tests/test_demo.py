@@ -68,3 +68,16 @@ def test_app_builds_and_callbacks_run(setup):
     r = b.ask(test[0].image_id, test[0].question)
     md = demo_script.render(r)
     assert test[0].question in md and "Expected answer" in md
+
+    # Image dropdown: values must be image ids, labels must not be questions
+    all_questions = {q for iid in b.images() for q in b.questions(iid)}
+    image_ids = set(b.images())
+    sorted_images = sorted(b.images())
+    choices = [
+        (f"Image {k + 1} \u00b7 {iid[:8]} \u00b7 "
+         f"{len(b.questions(iid))} questions", iid)
+        for k, iid in enumerate(sorted_images)]
+    for label, value in choices:
+        assert value in image_ids, f"dropdown value {value!r} is not an image id"
+        assert label not in all_questions, f"dropdown label is a question: {label!r}"
+        assert label.startswith("Image "), f"unexpected label format: {label!r}"
