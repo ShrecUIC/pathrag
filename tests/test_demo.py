@@ -1,0 +1,70 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from pathrag import data, synthetic
+from pathrag.demo import DemoBackend, newest_model_dir, parse_tag
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_parse_tag():
+    assert parse_tag(Path("rag-test-patch-k5-flat.jsonl")) == {"split": "test", "mode": "patch", "k": 5,
+                                                              "index": "flat"}
+    assert parse_tag(Path("rag-test-image-k3-backstitch-background.jsonl"))["index"] == "backstitch:background"
+
+
+@pytest.fixture(scope="module")
+def setup(tmp_path_factory):
+    d = tmp_path_factory.mktemp("demo")
+    recs = data.load_rows(synthetic.rows(80, seed=11), image_dir=d / "images")
+    data.write_jsonl(d / "qa.jsonl", data.drop_cross_split(recs))
+    data.write_jsonl(d / "descriptions.jsonl", data.build_descriptions(recs).values())
+    subprocess.run([sys.executable, str(ROOT / "scripts/embed.py"), "--data", str(d),
+                    "--encoder", "hash", "--grid", "2"], check=True, capture_output=True)
+    test = [r for r in data.read_qa(d / "qa.jsonl") if r.split == "test"]
+    gen = d / "gen" / "fake-model"
+    gen.mkdir(parents=True)
+    for cond, right in (("rag", True), ("image_only", False)):
+        with open(gen / f"{cond}-test-patch-k5-flat.jsonl", "w") as f:
+            for n, r in enumerate(test):
+                pred = r.answer if right else "no idea"
+                f.write(json.dumps({"key": f"{cond}{n}", "image_id": r.image_id, "question": r.question,
+                                    "gold": r.answer, "pred": pred, "usage": {}}) + "\n")
+    return d, test
+
+
+def test_backend_answers_match_cache_and_trust(setup):
+    d, test = setup
+    b = DemoBackend(d, newest_model_dir(d / "gen"))
+    assert b.model == "fake-model" and b.run["k"] == 5
+    assert set(b.images()) == {r.image_id for r in test}
+    open_q = next(r for r in test if not r.closed)
+    res = b.ask(open_q.image_id, open_q.question)
+    assert res.answers["rag"] == open_q.answer and res.correct["rag"]
+    assert res.answers["image_only"] == "no idea" and not res.correct["image_only"]
+    assert 0 < len(res.neighbours) <= 5 and all(b.kb.split[n.image_id] == "train" for n in res.neighbours)
+    assert res.decision in ("answer", "abstain")
+    assert (res.decision == "answer") == (res.support > 0)
+    assert sum(n.backs_answer for n in res.neighbours) == round(res.support * len(res.neighbours))
+    closed_q = next(r for r in test if r.closed)
+    assert b.ask(closed_q.image_id, closed_q.question).decision.startswith("answer (no trust")
+    with pytest.raises(KeyError):
+        b.ask(open_q.image_id, "a question nobody asked")
+
+
+def test_app_builds_and_callbacks_run(setup):
+    pytest.importorskip("gradio")
+    d, test = setup
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import demo as demo_script
+
+    b = DemoBackend(d, newest_model_dir(d / "gen"))
+    app = demo_script.build(b)
+    assert app is not None
+    r = b.ask(test[0].image_id, test[0].question)
+    md = demo_script.render(r)
+    assert test[0].question in md and "Gold answer" in md
