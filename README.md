@@ -1,5 +1,11 @@
 # pathrag
 
+**CS 594: Vector Databases | University of Illinois Chicago | Fall 2026**
+
+**Instructor:** A. Asudeh | **Course website:** https://asudeh.github.io/teaching/archive/cs594fall26
+
+---
+
 Can existing descriptions of pathology images describe new ones? This repo answers that with retrieval over PathVQA, using PLIP embeddings and the Backstitch graph index for CS 594 Vector Databases at UIC.
 
 Backstitch is a separate research project and is not included here. pathrag touches it at exactly one seam, `bindings/pybackstitch.cpp`, which wraps its `Index` (build, search, insert) and `Engine` (remove, repair). Without a Backstitch checkout, pathrag runs on its FAISS backends and the Backstitch tests skip.
@@ -93,3 +99,11 @@ Backstitch with repair (inline or background) holds >0.99 recall throughout. HNS
 - **Answer presence checks answer slots only.** A neighbor's `is this the liver: no.` gets no credit for the gold answer "liver". Yes/no questions are left out of this metric.
 - **FAISS deletes are filters.** FAISS HNSW can't remove nodes, so the `hnsw` and `flat` backends drop deleted labels at query time with no repair. That's the honest baseline for Backstitch.
 - **Backstitch capacity counts every insert.** Deleted slots are not reused, so size `capacity` for the whole run, replaces included.
+
+## Academic Integrity and LLM Usage
+
+All submitted work must be original.
+
+Students must explicitly document how they used LLMs. LLMs may be used to understand concepts, locate and understand papers, and assist with syntax-level issues. LLM-generated algorithm designs and vibe coding are not permitted.
+
+Refer to the course syllabus and slides for the complete academic integrity and late-submission policies.
