@@ -67,4 +67,4 @@ def test_app_builds_and_callbacks_run(setup):
     assert app is not None
     r = b.ask(test[0].image_id, test[0].question)
     md = demo_script.render(r)
-    assert test[0].question in md and "Gold answer" in md
+    assert test[0].question in md and "Expected answer" in md

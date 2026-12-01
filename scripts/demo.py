@@ -16,26 +16,40 @@ from pathrag.demo import DemoBackend, newest_model_dir  # noqa: E402
 
 LABELS = {"rag": "With retrieval (RAG)", "image_only": "Image only, no retrieval"}
 
+CSS = """
+.status-correct { color: #2d7d2d; font-weight: 600; }
+.status-wrong   { color: #c23934; font-weight: 600; }
+.status-answer  { color: #2d7d2d; font-weight: 600; }
+.status-abstain { color: #b5651d; font-weight: 600; }
+.result-section h3 { margin-bottom: 0.25em; }
+.result-section h4 { margin-top: 1em; margin-bottom: 0.25em; }
+"""
+
 
 def mark(ok: bool) -> str:
-    return "✅ correct" if ok else "❌ wrong"
+    return '<span class="status-correct">Correct</span>' if ok else '<span class="status-wrong">Incorrect</span>'
 
 
 def render(r) -> str:
-    lines = [f"### {r.question}", f"**Gold answer:** {r.gold}", ""]
+    lines = [f"### {r.question}", f"**Expected answer:** {r.gold}", ""]
     for cond in ("image_only", "rag"):
         if cond in r.answers:
-            lines.append(f"**{LABELS[cond]}:** {r.answers[cond]}  ({mark(r.correct[cond])})")
-    lines += ["", "#### Trust"]
+            lines.append(f"**{LABELS[cond]}:** {r.answers[cond]} ({mark(r.correct[cond])})")
+    lines += ["", "#### Trust assessment"]
     if r.closed:
-        lines.append("Yes/no question: no reliable trust signal, the system always answers these.")
+        lines.append("Yes/no question. No reliable trust signal available; the system always answers these.")
     else:
         backed = round(r.support * len(r.neighbours))
         lines.append(f"**Support:** {backed} of {len(r.neighbours)} retrieved cases mention this answer.")
     lines.append(f"**Similarity:** mean cosine {r.similarity:.3f} to the retrieved cases.")
-    verdict = {"answer": "✅ **Answer.** At least one reference case backs it.",
-               "abstain": "⚠️ **Abstain.** No reference case backs this answer, so it is likely made up."}
-    lines += ["", verdict.get(r.decision, f"**Decision:** {r.decision}")]
+
+    if r.decision == "answer":
+        verdict = '<span class="status-answer">Answer.</span> At least one reference case supports this answer.'
+    elif r.decision == "abstain":
+        verdict = '<span class="status-abstain">Abstain.</span> No reference case supports this answer.'
+    else:
+        verdict = f"**Decision:** {r.decision}"
+    lines += ["", verdict]
     return "\n\n".join(lines)
 
 
@@ -46,12 +60,20 @@ def build(backend: DemoBackend):
     choices = [(f"{i[:8]}  ({len(backend.questions(i))} questions)", i) for i in images]
     run = backend.run
 
-    with gr.Blocks(title="pathrag demo") as app:
+    theme = gr.themes.Base(
+        primary_hue="blue",
+        neutral_hue="slate",
+        font=gr.themes.GoogleFont("Inter"),
+        font_mono=gr.themes.GoogleFont("JetBrains Mono"),
+    )
+
+    with gr.Blocks(title="pathrag", theme=theme, css=CSS) as app:
         gr.Markdown(
-            "# pathrag: describing pathology images from similar described cases\n"
-            f"PLIP {run['mode']} embeddings, {run['index']} vector search over "
-            f"{len(backend.kb.train)} described train images, top {run['k']} cases sent to "
-            f"`{backend.model}`. {len(images)} test images with cached answers.")
+            "# pathrag\n"
+            "### Retrieval-augmented pathology question answering\n\n"
+            f"PLIP {run['mode']} embeddings | {run['index']} vector search | "
+            f"{len(backend.kb.train)} train images | top {run['k']} cases | "
+            f"`{backend.model}` | {len(images)} test images")
         with gr.Row():
             with gr.Column(scale=1):
                 image_dd = gr.Dropdown(choices=choices, label="Test image", value=images[0] if images else None)
@@ -59,11 +81,11 @@ def build(backend: DemoBackend):
                                           label="Question")
                 with gr.Row():
                     ask_btn = gr.Button("Ask", variant="primary")
-                    rand_btn = gr.Button("Random example")
+                    rand_btn = gr.Button("Random example", variant="secondary")
                 query_img = gr.Image(label="Query image", type="filepath", height=320,
                                      value=str(backend.image_path(images[0])) if images else None)
-            with gr.Column(scale=1):
-                answer_md = gr.Markdown("Pick an image and a question, then press **Ask**.")
+            with gr.Column(scale=1, elem_classes=["result-section"]):
+                answer_md = gr.Markdown("Select an image and a question, then press **Ask**.")
                 stats_md = gr.Markdown()
         gallery = gr.Gallery(label="Retrieved reference cases", columns=5, height=300)
         facts_md = gr.Markdown()
@@ -74,15 +96,16 @@ def build(backend: DemoBackend):
 
         def on_ask(iid, q):
             if not iid or not q:
-                return "Pick an image and a question first.", "", [], ""
+                return "Select an image and a question first.", "", [], ""
             r = backend.ask(iid, q)
-            items = [(str(n.path), f"#{k + 1}  sim {n.similarity:.2f}" + ("  · backs answer" if n.backs_answer else ""))
+            items = [(str(n.path), f"#{k + 1}  sim {n.similarity:.2f}" + ("  | supports answer" if n.backs_answer else ""))
                      for k, n in enumerate(r.neighbours)]
-            facts = ["#### What the retrieved cases say"]
+            facts = ["#### Retrieved case descriptions"]
             for k, n in enumerate(r.neighbours):
                 shown = " ".join(n.facts[:6]) + (" ..." if len(n.facts) > 6 else "")
-                facts.append(f"**Case {k + 1}**{' (backs the answer)' if n.backs_answer else ''}: {shown}")
-            stats = f"Retrieval: {r.retrieval_ms:.1f} ms, {run['index']} index, {run['mode']} mode, k={run['k']}"
+                tag = " (supports the answer)" if n.backs_answer else ""
+                facts.append(f"**Case {k + 1}**{tag}: {shown}")
+            stats = f"Retrieval: {r.retrieval_ms:.1f} ms | {run['index']} index | {run['mode']} mode | k={run['k']}"
             return render(r), stats, items, "\n\n".join(facts)
 
         def on_random():
