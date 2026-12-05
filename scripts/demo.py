@@ -285,10 +285,10 @@ def build(backend: DemoBackend, live_mode: bool = False,
         font_mono=gr.themes.GoogleFont("JetBrains Mono"),
     )
 
-    with gr.Blocks(title="pathrag", theme=theme, css=CSS) as app:
+    with gr.Blocks(title="plabs", theme=theme, css=CSS) as app:
         # -- Header: title, subtitle, system metadata ----------------
         gr.Markdown(
-            "# pathrag\n\n"
+            "# plabs\n\n"
             "Retrieval-augmented pathology question answering\n\n"
             f'<span class="meta-bar">'
             f"PLIP {run['mode']} | {run['index']} index | "
