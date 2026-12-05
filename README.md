@@ -188,8 +188,4 @@ Backstitch with repair holds >0.99 recall. HNSW degrades to 0.76 from tombstone 
 
 ## Academic Integrity and LLM Usage
 
-All submitted work must be original.
-
-Students must explicitly document how they used LLMs. LLMs may be used to understand concepts, locate and understand papers, and assist with syntax-level issues. LLM-generated algorithm designs and vibe coding are not permitted.
-
-Refer to the course syllabus and slides for the complete academic integrity and late-submission policies.
+Refer AI_USAGE.md
